@@ -1,0 +1,85 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+*.whl
+MANIFEST
+
+# Virtual environments
+.env
+.venv/
+venv/
+env/
+ENV/
+.env
+
+# Environment variables
+.env.local
+.env.*.local
+*.env
+
+# Hatch
+.hatch/
+
+# Pytest / coverage
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+
+# Mypy
+.mypy_cache/
+.dmypy.json
+
+# Ruff
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Reports (generated at runtime)
+reports/
+
+# Datasets (large files — prefer DVC / Git LFS)
+fairscan/datasets/*.csv
+fairscan/datasets/*.parquet
+fairscan/datasets/*.pq
+fairscan/datasets/*.json
+fairscan/datasets/*.pkl
+!fairscan/datasets/.gitkeep
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+
+# Redis dump
+dump.rdb
+
+# WeasyPrint fonts cache
+.weasyprint/
+
+# SHAP plots cache
+shap_plots/
+flnet_ddos_normal_sampled (1).csv
+*.pkl

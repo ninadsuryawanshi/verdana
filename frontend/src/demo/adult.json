@@ -1,0 +1,39 @@
+{
+  "scan": {
+    "health_score": 74,
+    "representation": {
+      "gender": {
+        "Male": { "count": 21790, "underrepresented": false },
+        "Female": { "count": 10771, "underrepresented": true }
+      }
+    },
+    "proxy_detection": {
+      "occupation": { "gender": { "proxy": true, "mi_score": 0.18 } },
+      "hours_per_week": { "gender": { "proxy": false, "mi_score": 0.05 } }
+    }
+  },
+  "audit": [
+    {
+      "attribute": "gender",
+      "privileged_group": "Male",
+      "unprivileged_group": "Female",
+      "passed": false,
+      "metrics": [
+        {
+          "name": "demographic_parity_difference",
+          "value": -0.19,
+          "threshold": 0.1,
+          "passed": false,
+          "details": { "privileged_rate": 0.30, "unprivileged_rate": 0.11 }
+        },
+        {
+          "name": "disparate_impact",
+          "value": 0.36,
+          "threshold": 0.8,
+          "passed": false,
+          "details": { "privileged_rate": 0.30, "unprivileged_rate": 0.11 }
+        }
+      ]
+    }
+  ]
+}

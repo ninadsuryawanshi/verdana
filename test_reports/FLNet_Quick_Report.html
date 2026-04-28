@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>FairScan Audit Report</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 40px; color: #1a1a2e; }
+    h1   { color: #16213e; border-bottom: 2px solid #e94560; padding-bottom:8px; }
+    h2   { color: #0f3460; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 24px; }
+    th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: left; }
+    th   { background: #16213e; color: #fff; }
+    .pass { color: #2ecc71; font-weight: bold; }
+    .fail { color: #e94560; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>FairScan Audit Report</h1>
+  
+
+  
+  <h2>Attribute: protocol</h2>
+  <p>
+    Privileged group: <strong>2048</strong> &nbsp;|&nbsp;
+    Unprivileged group: <strong>2049</strong> &nbsp;|&nbsp;
+    Overall: <span class="fail">
+      FAIL
+    </span>
+  </p>
+  <table>
+    <thead>
+      <tr><th>Metric</th><th>Value</th><th>Threshold</th><th>Result</th></tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td>demographic_parity_difference</td>
+        <td>0.0000</td>
+        <td>0.1</td>
+        <td class="pass">
+          PASS
+        </td>
+      </tr>
+      
+      <tr>
+        <td>equal_opportunity_difference</td>
+        <td>0.0000</td>
+        <td>0.1</td>
+        <td class="pass">
+          PASS
+        </td>
+      </tr>
+      
+      <tr>
+        <td>equalized_odds_difference</td>
+        <td>0.0000</td>
+        <td>0.1</td>
+        <td class="pass">
+          PASS
+        </td>
+      </tr>
+      
+      <tr>
+        <td>disparate_impact</td>
+        <td>nan</td>
+        <td>0.2</td>
+        <td class="fail">
+          FAIL
+        </td>
+      </tr>
+      
+    </tbody>
+  </table>
+  
+</body>
+</html>

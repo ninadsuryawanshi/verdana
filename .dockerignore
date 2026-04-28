@@ -1,0 +1,26 @@
+# Ignore node_modules
+node_modules/
+frontend/node_modules/
+
+# Ignore Python virtual environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Ignore Git
+.git/
+
+# Ignore OS files
+.DS_Store
+Thumbs.db
+
+# Ignore build artifacts
+dist/
+build/
+*.egg-info/
+
+# Ignore local reports
+reports/
+htmlcov/
+.coverage

@@ -1,0 +1,32 @@
+{
+  "scan": {
+    "health_score": 82,
+    "representation": {
+      "age_group": {
+        "Senior": { "count": 142, "underrepresented": true },
+        "Adult": { "count": 658, "underrepresented": false },
+        "Young": { "count": 200, "underrepresented": false }
+      }
+    },
+    "proxy_detection": {
+      "job_type": { "age_group": { "proxy": false, "mi_score": 0.04 } }
+    }
+  },
+  "audit": [
+    {
+      "attribute": "age_group",
+      "privileged_group": "Adult",
+      "unprivileged_group": "Senior",
+      "passed": true,
+      "metrics": [
+        {
+          "name": "demographic_parity_difference",
+          "value": 0.06,
+          "threshold": 0.1,
+          "passed": true,
+          "details": { "privileged_rate": 0.70, "unprivileged_rate": 0.64 }
+        }
+      ]
+    }
+  ]
+}

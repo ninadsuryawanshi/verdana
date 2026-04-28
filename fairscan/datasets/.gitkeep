@@ -1,0 +1,3 @@
+# This file keeps the datasets/ directory in version control.
+# Add raw / processed datasets here (CSV, Parquet, etc.).
+# Large files should be listed in .gitignore or managed via DVC / Git LFS.

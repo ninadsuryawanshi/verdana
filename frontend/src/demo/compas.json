@@ -1,0 +1,40 @@
+{
+  "scan": {
+    "health_score": 68,
+    "representation": {
+      "race": {
+        "African-American": { "count": 3696, "underrepresented": false },
+        "Caucasian": { "count": 2454, "underrepresented": false },
+        "Other": { "count": 1064, "underrepresented": true }
+      }
+    },
+    "proxy_detection": {
+      "priors_count": { "race": { "proxy": true, "mi_score": 0.12 } },
+      "age": { "race": { "proxy": false, "mi_score": 0.02 } }
+    }
+  },
+  "audit": [
+    {
+      "attribute": "race",
+      "privileged_group": "Caucasian",
+      "unprivileged_group": "African-American",
+      "passed": false,
+      "metrics": [
+        {
+          "name": "demographic_parity_difference",
+          "value": 0.24,
+          "threshold": 0.1,
+          "passed": false,
+          "details": { "privileged_rate": 0.28, "unprivileged_rate": 0.52 }
+        },
+        {
+          "name": "equal_opportunity_difference",
+          "value": 0.19,
+          "threshold": 0.1,
+          "passed": false,
+          "details": { "privileged_rate": 0.31, "unprivileged_rate": 0.50 }
+        }
+      ]
+    }
+  ]
+}

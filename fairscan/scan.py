@@ -1,0 +1,328 @@
+"""
+scan.py — Dataset ingestion, profiling, and protected-attribute detection.
+
+Responsibilities:
+  - Load tabular datasets from CSV / Parquet / in-memory DataFrames.
+  - Detect protected attributes (gender, race, age, etc.) via heuristics or
+    user-supplied column lists.
+  - Compute basic statistical profiles (missing values, class distributions,
+    feature correlations) that feed downstream audit steps.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Optional, Sequence, Union
+
+import numpy as np
+import pandas as pd
+from dataclasses import dataclass, field
+from typing import Optional, Sequence, Union, Any, Dict
+from sklearn.feature_selection import mutual_info_classif
+from sklearn.preprocessing import LabelEncoder
+try:
+    from rich.console import Console
+    from rich.table import Table
+    from rich.panel import Panel
+    from rich.text import Text
+except ImportError:
+    Console = None  # type: ignore
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Public helpers
+# ---------------------------------------------------------------------------
+
+PROTECTED_KEYWORDS: tuple[str, ...] = (
+    "gender",
+    "sex",
+    "race",
+    "ethnicity",
+    "age",
+    "religion",
+    "nationality",
+    "disability",
+    "marital",
+)
+
+
+def load_dataset(
+    source: Union[str, Path, pd.DataFrame],
+    *,
+    target_col: Optional[str] = None,
+    sample_n: Optional[int] = None,
+    random_state: int = 42,
+) -> pd.DataFrame:
+    """Load a dataset from a file path or return a copy of an existing DataFrame.
+
+    Args:
+        source: Path to a CSV / Parquet file, or an existing ``pd.DataFrame``.
+        target_col: Optional label column — logged but not removed.
+        sample_n: If provided, randomly sample this many rows.
+        random_state: Seed for reproducible sampling.
+
+    Returns:
+        A ``pd.DataFrame`` with a reset integer index.
+
+    Raises:
+        ValueError: If the file extension is unsupported.
+        FileNotFoundError: If the path does not exist.
+    """
+    if isinstance(source, pd.DataFrame):
+        df = source.copy()
+        logger.info("Loaded in-memory DataFrame with shape %s", df.shape)
+    else:
+        path = Path(source)
+        if not path.exists():
+            raise FileNotFoundError(f"Dataset not found: {path}")
+        suffix = path.suffix.lower()
+        if suffix == ".csv":
+            df = pd.read_csv(path)
+        elif suffix in {".parquet", ".pq"}:
+            df = pd.read_parquet(path)
+        else:
+            raise ValueError(f"Unsupported file format: {suffix!r}")
+        logger.info("Loaded %s with shape %s", path.name, df.shape)
+
+    if sample_n is not None and sample_n < len(df):
+        df = df.sample(n=sample_n, random_state=random_state)
+        logger.info("Sampled %d rows", sample_n)
+
+    if target_col:
+        logger.info("Target column: %r", target_col)
+
+    return df.reset_index(drop=True)
+
+
+def detect_protected_attributes(
+    df: pd.DataFrame,
+    *,
+    extra_keywords: Optional[Sequence[str]] = None,
+) -> list[str]:
+    """Heuristically identify columns that may encode protected attributes.
+
+    Matching is case-insensitive substring matching against a built-in keyword
+    list that can be extended via *extra_keywords*.
+
+    Args:
+        df: Input DataFrame.
+        extra_keywords: Additional column-name substrings to flag.
+
+    Returns:
+        Sorted list of column names that match at least one keyword.
+    """
+    keywords = set(PROTECTED_KEYWORDS)
+    if extra_keywords:
+        keywords.update(k.lower() for k in extra_keywords)
+
+    flagged: list[str] = [
+        col
+        for col in df.columns
+        if any(kw in col.lower() for kw in keywords)
+    ]
+    logger.info("Detected protected attributes: %s", flagged)
+    return sorted(flagged)
+
+
+def profile_dataset(df: pd.DataFrame) -> dict:
+    """Generate a statistical profile of a DataFrame.
+
+    Returns a dictionary with:
+        - ``shape``: (rows, cols)
+        - ``dtypes``: mapping col → dtype string
+        - ``missing``: mapping col → missing-value count
+        - ``class_distribution``: value-counts for object/bool columns
+        - ``numeric_summary``: ``df.describe()`` as a nested dict
+    """
+    profile: dict = {
+        "shape": df.shape,
+        "dtypes": {col: str(dtype) for col, dtype in df.dtypes.items()},
+        "missing": df.isnull().sum().to_dict(),
+        "class_distribution": {
+            col: df[col].value_counts().to_dict()
+            for col in df.select_dtypes(include=["object", "bool"]).columns
+        },
+        "numeric_summary": df.describe(include=[np.number]).to_dict(),
+    }
+    logger.info("Profile generated for dataset with shape %s", df.shape)
+    return profile
+
+
+@dataclass
+class ScanReport:
+    """Report generated by scanning a dataset for fairness risks."""
+
+    representation: Dict[str, Dict[str, Dict[str, Any]]]
+    label_bias: Dict[str, Dict[str, Dict[str, Any]]]
+    proxy_detection: Dict[str, Dict[str, Dict[str, Any]]]
+    health_score: int
+
+    def show(self) -> None:
+        """Print a color-formatted CLI summary using rich."""
+        if Console is None:
+            print("Rich library not installed. Cannot print formatted summary.")
+            return
+
+        console = Console()
+        console.print(Panel(f"[bold]FairScan Dataset Health Score: {self.health_score}/100[/bold]", 
+                            style="green" if self.health_score > 80 else "yellow" if self.health_score > 50 else "red"))
+
+        # Representation Table
+        rep_table = Table(title="Representation (Groups < 10% flagged)", show_header=True, header_style="bold magenta")
+        rep_table.add_column("Attribute")
+        rep_table.add_column("Group")
+        rep_table.add_column("Count")
+        rep_table.add_column("Percentage")
+        rep_table.add_column("Underrepresented")
+
+        for attr, groups in self.representation.items():
+            for grp, stats in groups.items():
+                flag = "[red]Yes[/red]" if stats["underrepresented"] else "[green]No[/green]"
+                rep_table.add_row(attr, str(grp), str(stats["count"]), f"{stats['percentage']:.2f}%", flag)
+
+        console.print(rep_table)
+
+        # Label Bias Table
+        if self.label_bias:
+            bias_table = Table(title="Label Bias (> 15% from mean flagged)", show_header=True, header_style="bold magenta")
+            bias_table.add_column("Attribute")
+            bias_table.add_column("Group")
+            bias_table.add_column("Pos Rate")
+            bias_table.add_column("Diff from Mean")
+            bias_table.add_column("Flagged")
+
+            for attr, groups in self.label_bias.items():
+                for grp, stats in groups.items():
+                    flag = "[red]Yes[/red]" if stats["flagged"] else "[green]No[/green]"
+                    bias_table.add_row(attr, str(grp), f"{stats['rate']:.2%}", f"{stats['diff_from_mean']:+.2%}", flag)
+            console.print(bias_table)
+
+        # Proxy Detection Table
+        proxy_table = Table(title="Proxy Detection (MI > 0.15 flagged)", show_header=True, header_style="bold magenta")
+        proxy_table.add_column("Feature")
+        proxy_table.add_column("Target Sensitive")
+        proxy_table.add_column("MI Score")
+        proxy_table.add_column("Proxy Flag")
+
+        for feat, targets in self.proxy_detection.items():
+            for target, stats in targets.items():
+                if stats["proxy"] or stats["mi_score"] > 0.05: # Show if somewhat correlated to not clutter
+                    flag = "[red]Yes[/red]" if stats["proxy"] else "[green]No[/green]"
+                    proxy_table.add_row(feat, target, f"{stats['mi_score']:.4f}", flag)
+        
+        console.print(proxy_table)
+
+
+def scan(
+    df: pd.DataFrame, 
+    sensitive_cols: list[str], 
+    label_col: Optional[str] = None
+) -> ScanReport:
+    """Scan a dataset for representation issues, label bias, and feature proxies.
+    
+    Args:
+        df: Input DataFrame.
+        sensitive_cols: List of sensitive column names.
+        label_col: Optional ground truth label column name for label bias checks.
+        
+    Returns:
+        A ScanReport containing metrics and an overall health score.
+    """
+    total_rows = len(df)
+    
+    representation: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    label_bias: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    proxy_detection: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    
+    penalty = 0
+
+    # 1. Representation
+    for col in sensitive_cols:
+        if col not in df.columns:
+            continue
+        representation[col] = {}
+        counts = df[col].value_counts()
+        for group, count in counts.items():
+            pct = (count / total_rows) * 100
+            underrepresented = bool(pct < 10.0)
+            if underrepresented:
+                penalty += 5
+            representation[col][str(group)] = {
+                "count": int(count),
+                "percentage": round(float(pct), 2),
+                "underrepresented": underrepresented,
+            }
+
+    # 2. Label Bias
+    if label_col and label_col in df.columns:
+        # Assuming binary label (0/1 or False/True) or we try to infer pos rate
+        # If the label is object/string, we cast positive as the 1 or max value if binary
+        is_pos = df[label_col].astype(bool) if df[label_col].dtype == bool else df[label_col] == df[label_col].max()
+        mean_pos_rate = is_pos.mean()
+        
+        for col in sensitive_cols:
+            if col not in df.columns:
+                continue
+            label_bias[col] = {}
+            for group in df[col].unique():
+                group_mask = df[col] == group
+                group_pos_rate = is_pos[group_mask].mean() if group_mask.any() else 0.0
+                diff = group_pos_rate - mean_pos_rate
+                # flag if diff > 15 percentage points (0.15)
+                flagged = bool(abs(diff) > 0.15)
+                if flagged:
+                    penalty += 10
+                label_bias[col][str(group)] = {
+                    "rate": float(group_pos_rate),
+                    "diff_from_mean": float(diff),
+                    "flagged": flagged,
+                }
+
+    # 3. Proxy Detection
+    non_sens_cols = [c for c in df.columns if c not in sensitive_cols and c != label_col]
+    
+    # Simple imputation and encoding for MI
+    working_df = df.copy()
+    for c in working_df.columns:
+        if pd.api.types.is_numeric_dtype(working_df[c]):
+            working_df[c] = working_df[c].fillna(working_df[c].median() if working_df[c].notnull().any() else 0)
+        else:
+            working_df[c] = working_df[c].astype(str)
+            working_df[c] = LabelEncoder().fit_transform(working_df[c])
+
+    # Sample to avoid huge MI compute times
+    sample_size = min(10000, total_rows)
+    sample_df = working_df.sample(n=sample_size, random_state=42) if total_rows > sample_size else working_df
+    
+    for feat in non_sens_cols:
+        proxy_detection[feat] = {}
+        for sens_col in sensitive_cols:
+            if sens_col not in sample_df.columns:
+                continue
+            
+            # Mutual info classification (sensitive col is the target class for this check)
+            # Reshape X to 2D
+            X = sample_df[[feat]]
+            y = sample_df[sens_col]
+            
+            mi = float(mutual_info_classif(X, y, random_state=42)[0])
+            proxy = bool(mi > 0.15)
+            if proxy:
+                penalty += 15
+                
+            proxy_detection[feat][sens_col] = {
+                "mi_score": float(mi),
+                "proxy": proxy,
+            }
+
+    # 4. Health Score
+    health_score = max(0, 100 - penalty)
+    
+    return ScanReport(
+        representation=representation,
+        label_bias=label_bias,
+        proxy_detection=proxy_detection,
+        health_score=health_score
+    )
